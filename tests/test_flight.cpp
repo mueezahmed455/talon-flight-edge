@@ -160,16 +160,28 @@ static void test_geofence() {
         .polygon = {{0.0, 0.0}, {0.0, 10.0}, {10.0, 10.0}, {10.0, 0.0}},
         .max_altitude_m = 100.0,
     };
+    assert(fence.is_within({5.0, 5.0}, 0.0));
     assert(fence.is_within({5.0, 5.0}, 50.0));
     assert(fence.is_within({5.0, 5.0}, 100.0));
+    assert(!fence.is_within({5.0, 5.0}, -0.1));
     assert(!fence.is_within({5.0, 5.0}, 100.1));
     assert(!fence.is_within({15.0, 5.0}, 50.0));
     assert(!fence.is_within({-1.0, 5.0}, 50.0));
     assert(!fence.is_within({std::numeric_limits<double>::quiet_NaN(), 5.0}, 50.0));
 
-    // Degenerate polygon fails closed.
+    // Degenerate or non-finite polygon fails closed.
     Geofence empty_fence{.polygon = {{0.0, 0.0}, {1.0, 1.0}}, .max_altitude_m = 100.0};
     assert(!empty_fence.is_within({0.5, 0.5}, 10.0));
+    Geofence nan_fence{
+        .polygon = {{0.0, 0.0}, {0.0, 10.0}, {std::numeric_limits<double>::quiet_NaN(), 10.0}},
+        .max_altitude_m = 100.0,
+    };
+    assert(!nan_fence.is_within({5.0, 5.0}, 50.0));
+    Geofence inf_fence{
+        .polygon = {{0.0, 0.0}, {0.0, 10.0}, {10.0, std::numeric_limits<double>::infinity()}},
+        .max_altitude_m = 100.0,
+    };
+    assert(!inf_fence.is_within({5.0, 5.0}, 50.0));
 
     std::cout << "[PASS] geofence ray-casting and altitude cap\n";
 }
@@ -192,8 +204,9 @@ static void test_safety_state_machine() {
     assert(sup.state() == FlightState::Armed);
     assert(sup.reason() == SafetyReason::Ok);
 
-    // Heartbeat keeps state ARMED until timeout.
+    // Heartbeat keeps state ARMED until timeout; backwards timestamp cannot regress it.
     sup.on_heartbeat(1.0);
+    sup.on_heartbeat(0.2);
     assert(sup.tick(2.4, ok_tel) == FlightState::Armed);
     assert(sup.tick(2.6, ok_tel) == FlightState::Rtl);
     assert(sup.reason() == SafetyReason::LostLink);

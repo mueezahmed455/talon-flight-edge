@@ -18,6 +18,11 @@ struct Geofence {
         if (polygon.size() < 3 || !std::isfinite(p.lat) || !std::isfinite(p.lon)) {
             return false;
         }
+        for (const GeoPoint& v : polygon) {
+            if (!std::isfinite(v.lat) || !std::isfinite(v.lon)) {
+                return false;
+            }
+        }
         bool inside = false;
         const std::size_t n = polygon.size();
         for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
@@ -36,7 +41,8 @@ struct Geofence {
     }
 
     [[nodiscard]] bool is_within(GeoPoint p, double altitude_m) const noexcept {
-        return std::isfinite(altitude_m) && altitude_m <= max_altitude_m && contains(p);
+        return std::isfinite(altitude_m) && altitude_m >= 0.0 &&
+               altitude_m <= max_altitude_m && contains(p);
     }
 };
 
@@ -113,7 +119,7 @@ public:
     }
 
     void on_heartbeat(double now_s) noexcept {
-        if (!std::isfinite(now_s)) {
+        if (!std::isfinite(now_s) || (has_heartbeat_ && now_s < last_heartbeat_s_)) {
             return;
         }
         last_heartbeat_s_ = now_s;
